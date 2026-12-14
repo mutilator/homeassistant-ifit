@@ -61,6 +61,10 @@ Workouts are recognised whether you start them on the console or otherwise. If t
 | Monitoring | Switch; see above |
 | Target speed, Target incline | What the belt is set to. Only if you allow control; see below |
 
+The device page, here with **Power** enabled and control allowed:
+
+![Treadmill device page in Home Assistant, showing its controls, sensors, Monitoring switch and Connectivity](docs/images/entities.png)
+
 Live values are unavailable while the treadmill is off. **Last workout** is kept, also through restarts. Home Assistant shows speed and distance in your own units; you can change them per entity.
 
 ## Changing the speed and incline
