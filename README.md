@@ -12,7 +12,7 @@ Treadmills whose console advertises over Bluetooth as `I_TL`, the kind that the 
 
 | Treadmill | Monitoring | Changing speed and incline |
 |---|---|---|
-| NordicTrack T 6.5 | Works | Not confirmed yet |
+| NordicTrack T 6.5 | Works | Works |
 | Others with an `I_TL` console | Should work, untested | Should work, untested |
 
 Changing the speed and incline follows what other projects do with real `I_TL` consoles (see [docs/protocol.md](docs/protocol.md)). If you try it, or have another model, please [open an issue](https://github.com/mutilator/homeassistant-ifit/issues) with what you see, good or bad.
