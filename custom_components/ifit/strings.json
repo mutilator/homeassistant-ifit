@@ -1,0 +1,144 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "description": "Choose the treadmill to set up. It only shows up while it is switched on and no phone or tablet is connected to it.",
+        "data": {
+          "address": "Treadmill"
+        }
+      },
+      "bluetooth_confirm": {
+        "description": "Set up {name}?"
+      }
+    },
+    "abort": {
+      "already_configured": "This treadmill is already configured.",
+      "already_in_progress": "Setup of this treadmill is already in progress.",
+      "no_devices_found": "No iFIT treadmill was found in Bluetooth range. Switch it on, close the iFIT app on your phone or tablet, then try again.",
+      "not_supported": "This is not an iFIT Bluetooth console."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "Home Assistant can change the speed and incline while the belt is running. It can't start or stop the belt.\n\nTo allow this, the treadmill must be switched on and connected to Home Assistant: its activation code is worked out and tried right away.",
+        "data": {
+          "control": "Allow changing speed and incline"
+        },
+        "data_description": {
+          "control": "Adds the Target speed and Target incline entities. Anyone who can use them, and any automation, can then change the speed of a belt that someone is running on."
+        }
+      },
+      "activation_code": {
+        "title": "Activation code",
+        "description": "The treadmill did not accept the activation code that was worked out for it. If you have captured the code that the iFIT app sends to this treadmill, enter it here.",
+        "data": {
+          "activation_code": "Activation code"
+        },
+        "data_description": {
+          "activation_code": "36 bytes, written as 72 hexadecimal characters."
+        }
+      }
+    },
+    "error": {
+      "activation_refused": "The treadmill did not accept this activation code.",
+      "invalid_code": "This is not an activation code. It should be 72 hexadecimal characters.",
+      "not_connected": "Home Assistant is not connected to the treadmill. Switch it on, close the iFIT app, make sure the Monitoring switch is on, then try again."
+    }
+  },
+  "entity": {
+    "number": {
+      "target_speed": {
+        "name": "Target speed"
+      },
+      "target_incline": {
+        "name": "Target incline"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "idle": "Idle",
+          "running": "Running",
+          "warm_up": "Warming up",
+          "cool_down": "Cooling down",
+          "paused": "Paused",
+          "summary": "Showing summary",
+          "safety_key_out": "Safety key out",
+          "sleeping": "Sleeping",
+          "service": "Service menu",
+          "demo": "Demo",
+          "locked": "Locked"
+        }
+      },
+      "incline": {
+        "name": "Incline"
+      },
+      "calories": {
+        "name": "Calories"
+      },
+      "heart_rate": {
+        "name": "Heart rate",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "hand_grip": "Hand grips",
+              "bluetooth": "Bluetooth heart-rate monitor"
+            }
+          }
+        }
+      },
+      "last_workout": {
+        "name": "Last workout",
+        "state_attributes": {
+          "started_at": {
+            "name": "Started"
+          },
+          "duration": {
+            "name": "Duration (s)"
+          },
+          "distance": {
+            "name": "Distance (m)"
+          },
+          "calories": {
+            "name": "Calories (kcal)"
+          },
+          "average_speed": {
+            "name": "Average speed (km/h)"
+          },
+          "max_speed": {
+            "name": "Maximum speed (km/h)"
+          },
+          "max_incline": {
+            "name": "Maximum incline (%)"
+          },
+          "average_heart_rate": {
+            "name": "Average heart rate (bpm)"
+          },
+          "max_heart_rate": {
+            "name": "Maximum heart rate (bpm)"
+          }
+        }
+      }
+    },
+    "switch": {
+      "monitoring": {
+        "name": "Monitoring"
+      }
+    }
+  },
+  "exceptions": {
+    "not_running": {
+      "message": "The speed and incline can only be changed while the belt is running."
+    },
+    "control_failed": {
+      "message": "The treadmill could not be changed: {error}"
+    },
+    "change_ignored": {
+      "message": "The treadmill accepted the change but did not apply it."
+    }
+  }
+}

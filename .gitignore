@@ -1,0 +1,16 @@
+*.py[cod]
+__pycache__
+.pytest_cache/
+htmlcov/
+.coverage
+
+venv/
+.venv/
+
+.vscode/
+.idea/
+.github/modernize/
+
+.env
+# Personal Home Assistant config and captures; never commit
+local/

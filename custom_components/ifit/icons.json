@@ -1,0 +1,34 @@
+{
+  "entity": {
+    "number": {
+      "target_incline": {
+        "default": "mdi:slope-uphill"
+      }
+    },
+    "sensor": {
+      "status": {
+        "default": "mdi:run"
+      },
+      "incline": {
+        "default": "mdi:slope-uphill"
+      },
+      "calories": {
+        "default": "mdi:fire"
+      },
+      "heart_rate": {
+        "default": "mdi:heart-pulse"
+      },
+      "last_workout": {
+        "default": "mdi:clock-check-outline"
+      }
+    },
+    "switch": {
+      "monitoring": {
+        "default": "mdi:bluetooth-connect",
+        "state": {
+          "off": "mdi:bluetooth-off"
+        }
+      }
+    }
+  }
+}
