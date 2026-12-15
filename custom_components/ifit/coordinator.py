@@ -105,7 +105,7 @@ class IFitCoordinator(DataUpdateCoordinator[IFitData]):
         code = entry.options.get(CONF_ACTIVATION_CODE)
         self._activation_code = bytes.fromhex(code) if code else None
         self._session: IFitSession | None = None  # only while connected
-        self._tracker = WorkoutTracker()
+        self._tracker = WorkoutTracker(WORKOUT_GRACE)
         self._task: asyncio.Task[None] | None = None
         self._cancel_grace: Callable[[], None] | None = None
         self._key_out_until = 0.0

@@ -5,6 +5,13 @@ All notable changes to the iFIT Bluetooth Home Assistant integration will be doc
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1]
+
+### Fixed
+
+- A warm-up no longer counts as a new workout at every reading. The console's clock runs down during a warm-up, which was taken for a restart. Warm-up, run and cool-down are now one workout.
+- Stopping with the safety key now finishes the workout after 3 minutes. It stayed open until the treadmill was next used or switched off.
+
 ## [1.1.0]
 
 ### Added

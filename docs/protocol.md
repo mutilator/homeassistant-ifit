@@ -77,7 +77,8 @@ Quirks:
 - **Field 49 (maximum pulse) is never answered** by an `I_TL`, although it lists it as supported. A read that includes it gets no reply at all.
 - One field the console refuses fails the whole read. The session then tries them one by one.
 - `I_TL` reports an actual speed of 0 with the belt running. The target speed is used instead.
-- Mode 8 (safety key out) comes in short bursts.
+- Mode 8 (safety key out) comes in short bursts, or on a T 6.5 for as long as the key is out. Distance and time are 0 at once.
+- Field 20 (time) runs down from 5:00 during the warm-up (mode 10) of a T 6.5, while the distance goes up. What both do when the warm-up ends, and during a cool-down, hasn't been seen yet.
 
 ## Activation
 

@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Mapping, Optional
 
+from .const import WORKOUT_GRACE
+
 # States of the console, from its workout mode field.
 IDLE = "idle"
 RUNNING = "running"
@@ -43,6 +45,8 @@ STATUSES: List[str] = list(dict.fromkeys(_MODES.values()))
 
 MOVING = frozenset({RUNNING, WARM_UP, COOL_DOWN})
 IN_WORKOUT = MOVING | {PAUSED}
+# The console may count the time down in these, and start its counters again after them.
+TIMED = frozenset({WARM_UP, COOL_DOWN})
 
 PULSE_SOURCES = {1: "hand_grip", 4: "bluetooth"}
 
@@ -132,17 +136,26 @@ class WorkoutTracker:
     # Shorter ones are somebody trying the belt, not a workout.
     MIN_DURATION = 30
 
-    def __init__(self) -> None:
-        """Start outside a workout."""
+    def __init__(self, grace: float = WORKOUT_GRACE) -> None:
+        """Start outside a workout. Grace is how long (s) it may go unseen."""
+        self._grace = timedelta(seconds=grace)
         self._reset()
 
     def _reset(self) -> None:
         self.active = False
         self._started_at: Optional[datetime] = None
         self._last_seen: Optional[datetime] = None
+        self._phase = RUNNING  # or one of TIMED; a pause belongs to the phase it is in
+        # The console's own counters, as last read.
+        self._clock = 0
+        self._odometer = 0
+        self._energy = 0.0
+        # Totals of the whole workout, and what earlier phases add to the counters.
         self._duration = 0
         self._distance: Optional[int] = None
+        self._distance_before = 0
         self._calories: Optional[float] = None
+        self._calories_before = 0.0
         self._max_speed: Optional[float] = None
         self._max_incline: Optional[float] = None
         self._pulses: List[int] = []
@@ -156,31 +169,72 @@ class WorkoutTracker:
         """Take in a reading. Returns (a workout started, the workout that finished)."""
         finished = None
         if t.status in IN_WORKOUT:
-            if self.active and (t.duration or 0) < self._duration:
-                # The clock went back: this is the next workout already.
+            if self.active and self._starts_over(t):
+                # This is the next workout already.
                 finished = self.finish()
+            phase = self._phase_of(t)
             started = not self.active
             if started:
                 self.active = True
-                # The console may have been counting since before we connected.
-                self._started_at = now - timedelta(seconds=t.duration or 0)
-            self._record(t, now)
+                # The console may have been counting since before we connected. In a
+                # timed phase its clock may show the time left, so that can't be told.
+                self._duration = 0 if phase in TIMED else t.duration or 0
+                self._started_at = now - timedelta(seconds=self._duration)
+            else:
+                self._add_time(t, phase, now)
+            self._record(t, phase, now)
             return started, finished
-        # A missing safety key or an unknown mode is a passing state: wait and see.
-        if self.active and t.status not in (None, SAFETY_KEY_OUT):
-            if t.duration is not None and t.duration >= self._duration:
-                self._record(t, now)  # the final totals
-            finished = self.finish()
-        return False, finished
+        if not self.active:
+            return False, None
+        if t.status in (None, SAFETY_KEY_OUT):
+            # A missing safety key or an unknown mode may pass: wait and see.
+            assert self._last_seen is not None
+            if now - self._last_seen >= self._grace:
+                finished = self.finish()
+            return False, finished
+        if self._phase == RUNNING and t.duration is not None and t.duration >= self._duration:
+            self._duration = t.duration  # the final totals
+            self._record(t, self._phase, now)
+        return False, self.finish()
 
-    def _record(self, t: Telemetry, now: datetime) -> None:
+    def _phase_of(self, t: Telemetry) -> str:
+        return t.status if t.status in MOVING else self._phase  # type: ignore[return-value]
+
+    def _starts_over(self, t: Telemetry) -> bool:
+        """Whether a reading belongs to a next workout, the end of this one being missed."""
+        phase = self._phase_of(t)
+        if phase != self._phase:
+            # Going on to the next phase may start the counters again.
+            return phase == WARM_UP
+        if phase in TIMED:
+            # The clock may run down, but the distance doesn't.
+            return t.distance is not None and t.distance < self._odometer
+        return t.duration is not None and t.duration < self._clock
+
+    def _add_time(self, t: Telemetry, phase: str, now: datetime) -> None:
+        """Add the time since the last reading, whichever way the clock runs."""
+        assert self._last_seen is not None
+        if phase != self._phase:
+            # The clock may have jumped.
+            self._duration += round((now - self._last_seen).total_seconds())
+        elif t.duration is not None:
+            self._duration += abs(t.duration - self._clock)
+
+    def _record(self, t: Telemetry, phase: str, now: datetime) -> None:
         self._last_seen = now
+        new_phase, self._phase = phase != self._phase, phase
         if t.duration is not None:
-            self._duration = t.duration
+            self._clock = t.duration
         if t.distance is not None:
-            self._distance = t.distance
+            if new_phase and t.distance < self._odometer:
+                self._distance_before = self._distance or 0
+            self._odometer = t.distance
+            self._distance = self._distance_before + t.distance
         if t.calories is not None:
-            self._calories = t.calories
+            if new_phase and t.calories < self._energy:
+                self._calories_before = self._calories or 0.0
+            self._energy = t.calories
+            self._calories = self._calories_before + t.calories
         if t.status in MOVING:
             if t.speed is not None:
                 self._max_speed = max(self._max_speed or 0.0, t.speed)

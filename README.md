@@ -44,7 +44,7 @@ Turn the **Monitoring** switch off before using the app. Home Assistant then dis
 
 Home Assistant connects when the treadmill is switched on, and stays connected until it is switched off. It reads every 2 seconds during a workout, every 5 seconds otherwise, and every 30 seconds while the console sleeps. The console's own buttons keep working as usual.
 
-Workouts are recognised whether you start them on the console or otherwise. If the connection drops during a workout, it counts as finished when the treadmill doesn't come back within 3 minutes. Anything under 30 seconds isn't counted as a workout.
+Workouts are recognised whether you start them on the console or otherwise. A warm-up and cool-down are part of the workout. If the connection drops or the safety key is pulled during a workout, it counts as finished when it doesn't go on within 3 minutes. Anything under 30 seconds isn't counted as a workout.
 
 ## Entities
 

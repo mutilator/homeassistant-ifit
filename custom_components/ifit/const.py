@@ -31,7 +31,7 @@ RETRY_MAX: Final = 300
 # long after each one.
 SAFETY_KEY_HOLD: Final = 5
 
-# A workout whose connection was lost counts as finished after this long.
+# A workout counts as finished after this long without a connection or the safety key.
 WORKOUT_GRACE: Final = 180
 
 STORAGE_VERSION: Final = 1

@@ -193,6 +193,23 @@ async def test_switching_off_ends_the_workout(
     assert state(hass, "last_workout") != STATE_UNKNOWN
 
 
+async def test_stopping_with_the_safety_key(
+    hass: HomeAssistant, config_entry: MockConfigEntry, console: FakeConsole
+) -> None:
+    """The workout finishes although the console goes on saying that the key is out."""
+    events = collect(hass)
+    await connect(hass, config_entry)
+    console.set(mode=RUNNING, speed=6, distance=500, seconds=300)
+    await wait_for(lambda: state(hass, "status") == "running")
+    console.set(mode=KEY_OUT)
+    await wait_for(lambda: state(hass, "status") == "safety_key_out")
+    assert len(events) == 1
+    await wait_for(lambda: len(events) == 2)
+    assert (events[1].data["duration"], events[1].data["distance"]) == (300, 500)
+    assert state(hass, "status") == "safety_key_out"
+    assert state(hass, "last_workout") != STATE_UNKNOWN
+
+
 async def test_monitoring_switch(
     hass: HomeAssistant, config_entry: MockConfigEntry, console: FakeConsole
 ) -> None:
