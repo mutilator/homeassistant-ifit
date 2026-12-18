@@ -111,7 +111,10 @@ Without the final `00` the console doesn't answer and drops the connection. The 
 
 The fake console in the tests fails on all of these.
 
+## Confirmed on hardware
+
+- Changes during a workout started on the console work without arming, for both speed and incline, on a NordicTrack T 6.5 with console firmware 0.1.06122017.0908. OpenFit, which changes the speed of a T 6.5, always arms it first.
+
 ## Not confirmed yet
 
-1. Changes during a workout started on the console work without arming. OpenFit, which changes the speed of a T 6.5, always arms it first.
-2. Units of fields 69 and 70.
+1. Units of fields 69 and 70.

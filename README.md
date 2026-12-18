@@ -84,6 +84,20 @@ This adds **Target speed** and **Target incline**:
 
 **Be careful with automations:** they change the belt under whoever is running on it. Try it for the first time standing beside the belt, with the safety key within reach, and in small steps.
 
+## What it writes to your treadmill
+
+Monitoring only reads: it identifies the console and reads its values, as iFIT's app does. Beyond that, the integration sends only these writes:
+
+| Write | When | Checked on | Observed effect |
+|---|---|---|---|
+| Activation code (command `90`) | When you allow control, before the first change of each connection, and on a console that refuses to be read without it | NordicTrack T 6.5, console firmware 0.1.06122017.0908 | Accepted. The treadmill then took speed and incline changes. |
+| Target speed (command `02`, field 0) | Only if you allow control, when you or an automation change **Target speed** while the belt is running | Same treadmill | The belt changed speed, and the new speed was read back. |
+| Target incline (command `02`, field 1) | Only if you allow control, when you or an automation change **Target incline** while the belt is running | Same treadmill | The incline changed, and the new incline was read back. |
+
+**Other treadmills with an `I_TL` console haven't been checked.** They get the same writes only if you turn on **Allow changing speed and incline** yourself. If you do, please report what happens.
+
+It never writes the workout mode, which starts and stops the belt, and never sends the console's calibration, firmware-update or bootloader commands. The tests fail if it tries.
+
 ```yaml
 # Slow down when the heart rate stays too high
 triggers:
@@ -149,7 +163,7 @@ Some consoles may refuse even to be read until they get the activation code. The
 - **Treadmill not discovered:** check that it is on, that no phone or tablet is connected to it, and that a Bluetooth adapter or proxy that supports connections is near it.
 - **Connectivity stays off:** check the **Monitoring** switch, and close the iFIT app.
 - **"The treadmill accepted the change but did not apply it":** nothing has changed. Please open an issue with a debug log.
-- **To share logs when reporting an issue:** enable debug logging for `custom_components.ifit`. The log then shows every byte sent and received. Attach the diagnostics file too.
+- **To share logs when reporting an issue:** enable debug logging for `custom_components.ifit`. The log then shows every byte sent and received, your workout values included, so don't post it unredacted. Attach the diagnostics file too. It leaves out your workout values and the treadmill's name and address.
 
 ## Credits
 

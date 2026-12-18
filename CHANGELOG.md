@@ -5,6 +5,16 @@ All notable changes to the iFIT Bluetooth Home Assistant integration will be doc
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2]
+
+### Security
+
+- Diagnostics no longer include workout or health data: no live heart rate, speed, incline, distance, duration or calories, no last-workout figures, and not the treadmill's lifetime totals. They also leave out the entry title, which carried the console's pairing code or part of the Bluetooth address. They keep what's needed to support another model: console identity, which values it reports, its limits and the activation state.
+
+### Documentation
+
+- The README lists every write the integration sends to the treadmill, when, and what was observed on a NordicTrack T 6.5 (console firmware 0.1.06122017.0908). Changing speed and incline is confirmed there; other `I_TL` consoles remain unchecked.
+
 ## [1.1.1]
 
 ### Fixed

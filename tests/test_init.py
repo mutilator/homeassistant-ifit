@@ -18,7 +18,18 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.ifit.const import DOMAIN
 from custom_components.ifit.diagnostics import async_get_config_entry_diagnostics
 
-from .conftest import ADDRESS, IDLE, KEY_OUT, PAUSE, RESULTS, RUNNING, FakeConsole, switch_on, wait_for
+from .conftest import (
+    ADDRESS,
+    IDLE,
+    KEY_OUT,
+    PAUSE,
+    RESULTS,
+    RUNNING,
+    TITLE,
+    FakeConsole,
+    switch_on,
+    wait_for,
+)
 
 pytestmark = pytest.mark.usefixtures("enable_bluetooth", "mock_connect")
 
@@ -362,11 +373,16 @@ async def test_unexpected_error_does_not_end_monitoring(
 async def test_diagnostics(
     hass: HomeAssistant, config_entry: MockConfigEntry, console: FakeConsole
 ) -> None:
-    """Diagnostics are JSON and hold what is needed to support another model."""
+    """Diagnostics hold what is needed to support another model, and no workout data."""
     await connect(hass, config_entry)
+    console.set(mode=RUNNING, speed=7.25, incline=3, distance=1234, seconds=600, kcal=88, bpm=143)
+    await wait_for(lambda: state(hass, "heart_rate") == "143")
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
     text = json.dumps(diagnostics)
-    assert ADDRESS not in text
+    for leak in (ADDRESS, TITLE, "12AB", "143", "7.25", "1234", "motor_total_distance", "total_time"):
+        assert leak not in text, leak
+    assert diagnostics["telemetry"]["status"] == "running"
+    assert "heart_rate" in diagnostics["telemetry"]["reported"]
     assert diagnostics["activated"] is False
     assert diagnostics["control"] is False
     assert diagnostics["console"]["machine"]["max_speed"] == 16
