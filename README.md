@@ -154,6 +154,8 @@ actions:
 
 Ready to use in [examples/](examples/README.md): workouts you start from a dashboard, with Home Assistant setting the speed and incline of each interval; a log of how much of each workout you ran; and notifications.
 
+![The example treadmill dashboard, with the last workout, the workouts to start, a run/walk workout of your own, and a table and charts of progress](docs/images/treadmill-dashboard.png)
+
 ## Security and privacy
 
 The treadmill uses no Bluetooth pairing or encryption, and its activation code can be worked out from its own answers. So anyone within range can connect to it, read it and change it. This is a property of the treadmill, not of this integration.

@@ -34,12 +34,14 @@ input_number:
     max: 20
     step: 1
   # In mph. For km/h, change the unit and the ranges (about 4.8 to 20, and 1.6 to 8).
+  # Boxes to type in, as a slider is hard to set to a tenth.
   treadmill_run_speed:
     name: Run speed
     icon: mdi:speedometer
     min: 3
     max: 12
     step: 0.1
+    mode: box
     unit_of_measurement: mph
   treadmill_walk_speed:
     name: Walk speed
@@ -47,6 +49,7 @@ input_number:
     min: 1
     max: 5
     step: 0.1
+    mode: box
     unit_of_measurement: mph
 
 timer:

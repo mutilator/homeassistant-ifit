@@ -32,22 +32,20 @@ views:
               {% if p.state == 'problem' %}
               ⚠️ {{ a.message }}
               {% elif p.state == 'waiting' %}
-              **Press START on the console.** The workout begins when the belt moves:
-              {{ n }} intervals, {{ mmss(a.total) }} in all.
+              **Press START on the console.** The workout begins when the belt moves: {{ n }} intervals, {{ mmss(a.total) }} in all.
               {% elif p.state in ['running', 'paused'] %}
               {% set cur = a.plan[a.interval - 1] %}
               {% set nxt = a.plan[a.interval] if a.interval < n else none %}
               {% if p.state == 'paused' %}⏸️ **Paused.** {{ a.message }}
 
               {% endif %}
-              **Now:** {{ cur.label or 'Interval' }}, {{ cur.speed }} {{ a.unit }} at {{ cur.incline }}%{{ ' (as steep or fast as it goes)' if cur.capped }}<br>
-              **Next:** {% if nxt %}{{ nxt.label or 'Interval' }}, {{ nxt.speed }} {{ a.unit }} at {{ nxt.incline }}%{% else %}the end{% endif %}<br>
+              **Now:** {{ cur.label or 'Interval' }}, {{ cur.speed }} {{ a.unit }} at {{ cur.incline }}%{{ ' (as steep or fast as it goes)' if cur.capped }}
+              **Next:** {% if nxt %}{{ nxt.label or 'Interval' }}, {{ nxt.speed }} {{ a.unit }} at {{ nxt.incline }}%{% else %}the end{% endif %}
               Interval {{ a.interval }} of {{ n }}
               {%- set f = state_attr('timer.treadmill_interval', 'finishes_at') %}
-              {%- if f and p.state == 'running' %}, the workout ends at
-              {{ (as_datetime(f) + timedelta(seconds=a.plan[a.interval:] | sum(attribute='seconds'))) | as_timestamp | timestamp_custom('%H:%M') }}{% endif %}.
+              {%- if f and p.state == 'running' %}, the workout ends at {{ (as_datetime(f) + timedelta(seconds=a.plan[a.interval:] | sum(attribute='seconds'))) | as_timestamp | timestamp_custom('%H:%M') }}{% endif %}.
               {% elif p.state == 'finished' %}
-              ✅ **Finished**, all {{ mmss(a.total) }}. {{ a.message }}
+              ✅ **Finished**, all {{ mmss(a.total) }}.{{ ' ' ~ a.message if is_state('binary_sensor.treadmill_12ab_running', 'on') }}
               {% else %}
               ⏹️ **Stopped** after {{ mmss(a.done) }} of {{ mmss(a.total) }}. {{ a.message }}
               {% endif %}
@@ -212,18 +210,15 @@ views:
               {% set run_speed = states('input_number.treadmill_run_speed') | float(0) %}
               {% set walk_speed = states('input_number.treadmill_walk_speed') | float(0) %}
               {% set unit = state_attr('input_number.treadmill_run_speed', 'unit_of_measurement') %}
-              5 minutes walking at {{ walk_speed }} {{ unit }}, then {{ times }} ×
-              ({{ '%g' % run }} min running at {{ run_speed }} {{ unit }} and
-              {{ '%g' % walk }} min walking), then 5 minutes walking:
+              5 minutes walking at {{ walk_speed }} {{ unit }}, then {{ times }} × ({{ '%g' % run }} min running at {{ run_speed }} {{ unit }} and {{ '%g' % walk }} min walking), then 5 minutes walking:
               **{{ '%g' % (10 + times * (run + walk)) }} minutes, {{ '%g' % (times * run) }} of them running.**
               {% set name = 'Run %g / walk %g min × %d' % (run, walk, times) %}
               {% set mine = (state_attr('sensor.treadmill_workout_log', 'workouts') or [])
                             | selectattr('program', 'eq', name) | list %}
               {% if mine %}
+              {% set c = mine | count %}
 
-              You've done this one {{ mine | count }} times and finished it
-              {{ mine | selectattr('done', 'eq', 100) | list | count }}. Lengthen
-              the runs when it gets easy.
+              Done {{ c }} {{ 'time' if c == 1 else 'times' }}, finished {{ mine | selectattr('done', 'eq', 100) | list | count }}. Lengthen the runs when it gets easy.
               {% endif %}
           - type: tile
             entity: script.treadmill_run_walk
@@ -240,15 +235,17 @@ views:
 
       # -----------------------------------------------------------------------
       - type: grid
+        column_span: 2
         cards:
           - type: heading
             heading: Progress
           - type: markdown
+            grid_options:
+              columns: full
             content: |-
               {% set w = state_attr('sensor.treadmill_workout_log', 'workouts') or [] %}
               {% if not w %}
-              No workouts logged yet. Each appears here when the treadmill
-              reports it finished, up to 3 minutes after the belt stops.
+              No workouts logged yet. Each appears here when the treadmill reports it finished, up to 3 minutes after the belt stops.
               {% else %}
               {% macro mmss(s) %}{{ '%d:%02d' % (s // 60, s % 60) }}{% endmacro %}
               {% set mi = state_attr('sensor.treadmill_12ab_distance', 'unit_of_measurement') == 'mi' %}

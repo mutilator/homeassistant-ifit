@@ -7,6 +7,10 @@ Ready-made Home Assistant configuration for the iFIT Bluetooth integration:
 - **A dashboard** with what the treadmill is doing, the workouts, a run/walk workout of your own, and your progress.
 - **Automations**: a summary after each workout, spoken warnings before each change of speed, and a reminder when you haven't worked out for a while.
 
+![The treadmill dashboard: the last workout and the treadmill's sensors; the workouts, each with when it last ran; the run/walk settings and what they add up to; and progress as a table of recent workouts, a bar chart of running and walking minutes per day, and a line chart of the longest run](../docs/images/treadmill-dashboard.png)
+
+*The dashboard after a few weeks of workouts. The workouts in it are made up.*
+
 | File | What it is |
 |---|---|
 | [packages/treadmill.yaml](packages/treadmill.yaml) | The workouts, the log and the helpers, as a [package](https://www.home-assistant.io/docs/configuration/packages/) |
@@ -28,10 +32,10 @@ Ready-made Home Assistant configuration for the iFIT Bluetooth integration:
 
    Then copy `packages/treadmill.yaml` into the `packages` folder next to `configuration.yaml`, check the configuration (**Developer tools → YAML → Check configuration**) and restart Home Assistant.
 4. **Add the dashboard.** **Settings → Dashboards → Add dashboard → New dashboard from scratch**. Open it, choose **Edit dashboard → ⋮ → Raw configuration editor** and paste in `dashboards/treadmill.yaml`.
-5. **Set your run/walk workout.** Its five sliders on the dashboard start at their lowest values.
+5. **Set your run/walk workout.** Its five settings on the dashboard start at their lowest values.
 6. **Add the automations you want.** **Settings → Automations & scenes → Create automation → ⋮ → Edit in YAML**, paste one in, and change its notification or speaker to yours.
 
-The speeds in the package are in mph. Workouts are converted if your treadmill's entities use km/h. For the run/walk sliders in km/h, change their unit and ranges in the package.
+The speeds in the package are in mph. Workouts are converted if your treadmill's entities use km/h. For run/walk speeds in km/h, change their unit and ranges in the package.
 
 ## How a workout runs
 
@@ -54,7 +58,7 @@ The speeds in the package are in mph. Workouts are converted if your treadmill's
 | 12-3-30 | 40 min | 30 minutes at 3 mph up a 12% incline, with 5 minutes flat before and after. Treadmills that don't go up to 12% use their steepest incline | [Cleveland Clinic](https://health.clevelandclinic.org/12-3-30-workout) |
 | Norwegian 4×4 | 43 min | A 10 minute warm-up, then 4 minutes hard (85 to 95% of your maximum heart rate) and 3 minutes easy, 4 times over, and 5 minutes to cool down | [On](https://www.on.com/en-us/stories/4x4-interval-training) |
 | Hill pyramid walk | 28 min | The incline climbs 2% every 2 minutes up to 10% and comes back down, with 5 minutes flat before and after | |
-| Run/walk intervals | Yours | 5 minutes walking, your runs and walks, 5 minutes walking. Set with the sliders on the dashboard; make the runs longer as you get fitter | |
+| Run/walk intervals | Yours | 5 minutes walking, your runs and walks, 5 minutes walking. Set on the dashboard; make the runs longer as you get fitter | |
 
 ## Your own workouts
 
