@@ -1,0 +1,47 @@
+# A nudge when you haven't been on the treadmill for a while. Needs only the
+# integration, not the package.
+#
+# Replace "treadmill_12ab" with the name of your treadmill's entities, and
+# notify.notify with your phone's, such as notify.mobile_app_pixel_9. Then create
+# an automation, choose ⋮ > Edit in YAML, and paste this in.
+alias: Treadmill workout reminder
+description: >-
+  On weekdays, a nudge when the last workout ended more than 2 days ago. Checked
+  on the hour from 9:00 to 21:00, at most once a day.
+mode: single
+triggers:
+  - trigger: time_pattern
+    minutes: 0
+conditions:
+  - condition: time
+    after: "09:00:00"
+    before: "21:00:00"
+    weekday:
+      - mon
+      - tue
+      - wed
+      - thu
+      - fri
+  - alias: The last workout ended more than 2 days ago
+    condition: template
+    value_template: >-
+      {% set last = as_timestamp(states('sensor.treadmill_12ab_last_workout'), none) %}
+      {{ last is not none and now().timestamp() - last > 2 * 86400 }}
+  - alias: Not on the treadmill now
+    condition: not
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.treadmill_12ab_running
+        state: "on"
+  - alias: At most once a day
+    condition: template
+    value_template: >-
+      {{ this.attributes.last_triggered is none
+         or as_local(this.attributes.last_triggered).date() != now().date() }}
+actions:
+  - action: notify.notify
+    data:
+      title: Time for the treadmill
+      message: >-
+        Your last workout was
+        {{ time_since(as_datetime(states('sensor.treadmill_12ab_last_workout'))) }} ago.

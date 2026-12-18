@@ -1,0 +1,675 @@
+# Treadmill workouts and a workout log, for the iFIT Bluetooth integration.
+#
+# - Workouts you start from the dashboard. Home Assistant sets the speed and
+#   incline of each interval; you start and stop the belt on the console.
+# - A log of your workouts: how much of each was running, your longest run
+#   without a break, and how much of a workout program you got through.
+#
+# Before you use it, replace every "treadmill_12ab" in this file with the name
+# your treadmill's entities have, as in sensor.treadmill_12ab_speed. See
+# examples/README.md for the rest. The workouts need "Allow changing speed and
+# incline" in the integration's options; the log works without it.
+
+input_number:
+  # For script.treadmill_run_walk, the workout you build yourself. New helpers
+  # start at their lowest value: set them on the dashboard before the first run.
+  treadmill_run_minutes:
+    name: Run minutes
+    icon: mdi:run
+    min: 0.5
+    max: 30
+    step: 0.5
+    unit_of_measurement: min
+  treadmill_walk_minutes:
+    name: Walk minutes
+    icon: mdi:walk
+    min: 0.5
+    max: 10
+    step: 0.5
+    unit_of_measurement: min
+  treadmill_run_walk_repeats:
+    name: Repeats
+    icon: mdi:repeat
+    min: 1
+    max: 20
+    step: 1
+  # In mph. For km/h, change the unit and the ranges (about 4.8 to 20, and 1.6 to 8).
+  treadmill_run_speed:
+    name: Run speed
+    icon: mdi:speedometer
+    min: 3
+    max: 12
+    step: 0.1
+    unit_of_measurement: mph
+  treadmill_walk_speed:
+    name: Walk speed
+    icon: mdi:speedometer-slow
+    min: 1
+    max: 5
+    step: 0.1
+    unit_of_measurement: mph
+
+timer:
+  # Time left in the current interval, for the dashboard.
+  treadmill_interval:
+    name: Treadmill interval
+    icon: mdi:timer-sand
+
+script:
+  # ---------------------------------------------------------------------------
+  # Runs a workout. The example workouts below call it, and so can your own.
+  # ---------------------------------------------------------------------------
+  treadmill_workout:
+    alias: Treadmill workout
+    description: >-
+      Runs a workout of intervals. Once you start the belt on the console, it
+      sets the speed and incline of each interval in turn. It can't start or stop
+      the belt. Pausing on the console pauses the workout; stopping the belt or
+      pulling the safety key ends it. Speed and incline changes made on the
+      console last until the next interval.
+    icon: mdi:run-fast
+    mode: single
+    fields:
+      name:
+        name: Name
+        description: Shown on the dashboard and in the workout log.
+        example: "Couch to 5K: week 1"
+        selector:
+          text:
+      unit:
+        name: Unit
+        description: Unit of the speeds. They're converted if your treadmill's entities use the other one.
+        default: mph
+        selector:
+          select:
+            options:
+              - mph
+              - km/h
+      intervals:
+        name: Intervals
+        description: >-
+          A list of intervals, each with minutes, speed, and optionally incline (%)
+          and label. An interval without an incline keeps the one before. An item
+          with repeat and its own list of intervals stands for those intervals
+          that many times over.
+        required: true
+        example: |-
+          - {label: Warm-up, minutes: 5, speed: 3, incline: 1}
+          - repeat: 6
+            intervals:
+              - {label: Run, minutes: 1, speed: 5.5}
+              - {label: Walk, minutes: 2, speed: 3.2}
+          - {label: Cool-down, minutes: 5, speed: 2.8, incline: 0}
+        selector:
+          object:
+    sequence:
+      - variables:
+          speed_entity: number.treadmill_12ab_target_speed
+          incline_entity: number.treadmill_12ab_target_incline
+          running_entity: binary_sensor.treadmill_12ab_running
+          status_entity: sensor.treadmill_12ab_status
+          interval_timer: timer.treadmill_interval
+          program_sensor: sensor.treadmill_program
+          # Seconds of notice before a change, for treadmill_workout_heads_up.
+          heads_up: 10
+          # Seconds to wait for the belt to start, and to go on after a pause.
+          wait_for_belt: 600
+      - variables:
+          workout: "{{ name | default('Workout', true) }}"
+          to_unit: "{{ state_attr(speed_entity, 'unit_of_measurement') or 'km/h' }}"
+          # The intervals one by one, in the treadmill's units and within its limits.
+          plan: >-
+            {% set given = unit | default('mph', true) %}
+            {% set k = 1 if given == to_unit else 1.609344 if to_unit == 'km/h' else 1 / 1.609344 %}
+            {% set s_lo = state_attr(speed_entity, 'min') | float(0) %}
+            {% set s_hi = state_attr(speed_entity, 'max') | float(100) %}
+            {% set i_lo = state_attr(incline_entity, 'min') | float(0) %}
+            {% set i_hi = state_attr(incline_entity, 'max') | float(0) %}
+            {% set i_step = state_attr(incline_entity, 'step') | float(0.5) %}
+            {% set ns = namespace(plan=[], incline=0) %}
+            {% for item in intervals | default([], true) %}
+              {% set group = item.intervals if item.intervals is defined else [item] %}
+              {% for _ in range(item.repeat | default(1) | int(1)) %}
+                {% for s in group %}
+                  {% set ns.incline = s.incline | default(ns.incline) | float(0) %}
+                  {% set want = s.speed | default(0) | float(0) * k %}
+                  {% set speed = ([[want, s_lo] | max, s_hi] | min) | round(1) %}
+                  {% set incline = (([[ns.incline, i_lo] | max, i_hi] | min) / i_step) | round(0) * i_step %}
+                  {% set ns.plan = ns.plan + [{
+                    'label': s.label | default(''),
+                    'seconds': (s.minutes | default(0) | float(0) * 60) | round(0) | int,
+                    'speed': speed,
+                    'incline': incline,
+                    'capped': (speed - want) | abs > 0.05 or (incline - ns.incline) | abs > i_step / 2,
+                    'ok': s.speed is defined and s.minutes | default(0) | float(0) > 0,
+                  }] %}
+                {% endfor %}
+              {% endfor %}
+            {% endfor %}
+            {{ ns.plan }}
+          total: "{{ plan | sum(attribute='seconds') }}"
+      - if:
+          - alias: The speed can't be changed, or the workout is malformed
+            condition: template
+            value_template: >-
+              {{ states(speed_entity) in ['unavailable', 'unknown']
+                 or not plan or plan | rejectattr('ok') | list | count > 0 }}
+        then:
+          - event: treadmill_workout_progress
+            event_data:
+              phase: problem
+              name: "{{ workout }}"
+              unit: "{{ to_unit }}"
+              plan: "{{ plan }}"
+              total: "{{ total }}"
+              interval: 0
+              done: 0
+              started_at: null
+              message: >-
+                {% if states(speed_entity) in ['unavailable', 'unknown'] %}
+                Can't change the treadmill's speed. Switch the treadmill on, and
+                check that "Allow changing speed and incline" is on in the
+                integration's options.
+                {% else %}
+                Each interval needs minutes and a speed.
+                {% endif %}
+          - stop: The workout can't run.
+      - event: treadmill_workout_progress
+        event_data:
+          phase: waiting
+          name: "{{ workout }}"
+          unit: "{{ to_unit }}"
+          plan: "{{ plan }}"
+          total: "{{ total }}"
+          interval: 0
+          done: 0
+          started_at: null
+          message: Start the belt on the console.
+      - wait_template: "{{ is_state(running_entity, 'on') }}"
+        timeout: "{{ wait_for_belt }}"
+        continue_on_timeout: false
+      # Give the console a moment after the belt starts.
+      - delay: 2
+      - variables:
+          started_at: "{{ now().isoformat() }}"
+      - repeat:
+          for_each: "{{ plan }}"
+          sequence:
+            - variables:
+                # Counted from 1. Inside the inner repeat below, repeat.index is its own.
+                number: "{{ repeat.index }}"
+                item: "{{ repeat.item }}"
+                before: "{{ plan[repeat.index - 2] if repeat.index > 1 else none }}"
+                after: "{{ plan[repeat.index] if repeat.index < plan | count else none }}"
+                done: "{{ plan[:repeat.index - 1] | sum(attribute='seconds') }}"
+            - event: treadmill_workout_progress
+              event_data:
+                phase: running
+                name: "{{ workout }}"
+                unit: "{{ to_unit }}"
+                plan: "{{ plan }}"
+                total: "{{ total }}"
+                interval: "{{ number }}"
+                done: "{{ done }}"
+                started_at: "{{ started_at }}"
+                message: ""
+            - if: "{{ before is none or before.speed != item.speed }}"
+              then:
+                - action: number.set_value
+                  target:
+                    entity_id: "{{ speed_entity }}"
+                  data:
+                    value: "{{ item.speed }}"
+            - if: "{{ before is none or before.incline != item.incline }}"
+              then:
+                - action: number.set_value
+                  target:
+                    entity_id: "{{ incline_entity }}"
+                  data:
+                    value: "{{ item.incline }}"
+            - action: timer.start
+              target:
+                entity_id: "{{ interval_timer }}"
+              data:
+                duration: "{{ item.seconds }}"
+            # Until the interval is over; a pause stops its clock.
+            - repeat:
+                sequence:
+                  - variables:
+                      left: >-
+                        {{ (as_datetime(state_attr(interval_timer, 'finishes_at')) - now()).total_seconds()
+                           if is_state(interval_timer, 'active') else 0 }}
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ after is not none and left > heads_up + 1
+                             and (after.speed != item.speed or after.incline != item.incline) }}
+                    then:
+                      - wait_template: "{{ not is_state(running_entity, 'on') }}"
+                        timeout: "{{ left - heads_up }}"
+                        continue_on_timeout: true
+                      - if: "{{ not wait.completed }}"
+                        then:
+                          - event: treadmill_workout_heads_up
+                            event_data:
+                              name: "{{ workout }}"
+                              seconds: "{{ heads_up }}"
+                              unit: "{{ to_unit }}"
+                              label: "{{ after.label }}"
+                              speed: "{{ after.speed }}"
+                              incline: "{{ after.incline }}"
+                              from_speed: "{{ item.speed }}"
+                              from_incline: "{{ item.incline }}"
+                  - wait_template: >-
+                      {{ is_state(interval_timer, 'idle') or not is_state(running_entity, 'on') }}
+                  - if: "{{ not is_state(interval_timer, 'idle') }}"
+                    then:
+                      # The belt stopped: a pause, the end, or a lost connection.
+                      - action: timer.pause
+                        target:
+                          entity_id: "{{ interval_timer }}"
+                      - event: treadmill_workout_progress
+                        event_data:
+                          phase: paused
+                          name: "{{ workout }}"
+                          unit: "{{ to_unit }}"
+                          plan: "{{ plan }}"
+                          total: "{{ total }}"
+                          interval: "{{ number }}"
+                          done: "{{ done }}"
+                          started_at: "{{ started_at }}"
+                          message: Start the belt on the console to go on.
+                      - wait_template: >-
+                          {{ is_state(running_entity, 'on')
+                             or states(status_entity) in ['idle', 'summary', 'safety_key_out', 'sleeping'] }}
+                        timeout: "{{ wait_for_belt }}"
+                        continue_on_timeout: true
+                      # Automation "Treadmill workout stopped" notes how far it got.
+                      - if: "{{ not is_state(running_entity, 'on') }}"
+                        then:
+                          - stop: The belt stopped.
+                      - delay: 2
+                      # The console may go on at another speed.
+                      - action: number.set_value
+                        target:
+                          entity_id: "{{ speed_entity }}"
+                        data:
+                          value: "{{ item.speed }}"
+                      - action: number.set_value
+                        target:
+                          entity_id: "{{ incline_entity }}"
+                        data:
+                          value: "{{ item.incline }}"
+                      - action: timer.start
+                        target:
+                          entity_id: "{{ interval_timer }}"
+                      - event: treadmill_workout_progress
+                        event_data:
+                          phase: running
+                          name: "{{ workout }}"
+                          unit: "{{ to_unit }}"
+                          plan: "{{ plan }}"
+                          total: "{{ total }}"
+                          interval: "{{ number }}"
+                          done: "{{ done }}"
+                          started_at: "{{ started_at }}"
+                          message: ""
+                until: "{{ is_state(interval_timer, 'idle') }}"
+      - event: treadmill_workout_progress
+        event_data:
+          phase: finished
+          name: "{{ workout }}"
+          unit: "{{ to_unit }}"
+          plan: "{{ plan }}"
+          total: "{{ total }}"
+          interval: "{{ plan | count }}"
+          done: "{{ total }}"
+          started_at: "{{ started_at }}"
+          message: The belt keeps going at the last speed. Stop it on the console.
+      # So that "Treadmill workout stopped" sees it finished.
+      - wait_template: "{{ is_state(program_sensor, 'finished') }}"
+        timeout: 10
+
+  # ---------------------------------------------------------------------------
+  # Example workouts. The speeds are a starting point: change them to suit you.
+  # ---------------------------------------------------------------------------
+  treadmill_couch_to_5k_week_1:
+    alias: "Couch to 5K: week 1"
+    description: >-
+      Week 1 of the NHS Couch to 5K plan. A 5 minute walk, then 1 minute of
+      running and 1½ minutes of walking 7 times, a last minute of running, and a
+      5 minute walk. 28½ minutes.
+      https://www.nhs.uk/better-health/get-active/get-running-with-couch-to-5k/couch-to-5k-running-plan/
+    icon: mdi:shoe-sneaker
+    sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.treadmill_workout
+        data:
+          variables:
+            name: "Couch to 5K: week 1"
+            unit: mph
+            intervals:
+              - {label: Warm-up walk, minutes: 5, speed: 3.2, incline: 1}
+              - repeat: 7
+                intervals:
+                  - {label: Run, minutes: 1, speed: 5.0}
+                  - {label: Walk, minutes: 1.5, speed: 3.2}
+              - {label: Last run, minutes: 1, speed: 5.0}
+              - {label: Cool-down walk, minutes: 5, speed: 3.0, incline: 0}
+
+  treadmill_japanese_interval_walking:
+    alias: Japanese interval walking
+    description: >-
+      Interval walking training from Shinshu University: 3 minutes of slow
+      walking and 3 minutes of fast walking, 5 times over, then 3 minutes slow.
+      Fast is a pace at which talking is hard. 33 minutes.
+      https://health.clevelandclinic.org/japanese-walking
+    icon: mdi:walk
+    sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.treadmill_workout
+        data:
+          variables:
+            name: Japanese interval walking
+            unit: mph
+            intervals:
+              - repeat: 5
+                intervals:
+                  - {label: Slow walk, minutes: 3, speed: 2.5, incline: 0}
+                  - {label: Fast walk, minutes: 3, speed: 3.8}
+              - {label: Cool-down, minutes: 3, speed: 2.5}
+
+  treadmill_12_3_30:
+    alias: 12-3-30
+    description: >-
+      The 12-3-30: 30 minutes of walking at 3 mph up a 12% incline, here with 5
+      minutes flat before and after. Treadmills that don't go up to 12% use
+      their steepest incline. 40 minutes.
+      https://health.clevelandclinic.org/12-3-30-workout
+    icon: mdi:image-filter-hdr
+    sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.treadmill_workout
+        data:
+          variables:
+            name: 12-3-30
+            unit: mph
+            intervals:
+              - {label: Warm-up, minutes: 5, speed: 2.5, incline: 0}
+              - {label: Climb, minutes: 30, speed: 3.0, incline: 12}
+              - {label: Cool-down, minutes: 5, speed: 2.5, incline: 0}
+
+  treadmill_norwegian_4x4:
+    alias: Norwegian 4×4
+    description: >-
+      The 4×4 intervals from NTNU: after a 10 minute warm-up, 4 minutes hard
+      (85 to 95% of your maximum heart rate) and 3 minutes easy, 4 times over,
+      then a 5 minute cool-down. Set the hard speed to what gets you there. 43
+      minutes. https://www.on.com/en-us/stories/4x4-interval-training
+    icon: mdi:heart-pulse
+    sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.treadmill_workout
+        data:
+          variables:
+            name: Norwegian 4×4
+            unit: mph
+            intervals:
+              - {label: Warm-up, minutes: 10, speed: 3.5, incline: 1}
+              - repeat: 4
+                intervals:
+                  - {label: Hard, minutes: 4, speed: 6.0}
+                  - {label: Easy, minutes: 3, speed: 3.5}
+              - {label: Cool-down, minutes: 5, speed: 3.0, incline: 0}
+
+  treadmill_hill_pyramid:
+    alias: Hill pyramid walk
+    description: >-
+      A walk over a hill: the incline climbs 2% every 2 minutes up to 10%, then
+      comes back down, with 5 minutes flat before and after. 28 minutes.
+    icon: mdi:triangle-outline
+    sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.treadmill_workout
+        data:
+          variables:
+            name: Hill pyramid walk
+            unit: mph
+            intervals:
+              - {label: Warm-up, minutes: 5, speed: 3.0, incline: 0}
+              - {label: Climb, minutes: 2, speed: 3.2, incline: 2}
+              - {label: Climb, minutes: 2, incline: 4, speed: 3.2}
+              - {label: Climb, minutes: 2, incline: 6, speed: 3.2}
+              - {label: Climb, minutes: 2, incline: 8, speed: 3.2}
+              - {label: Top, minutes: 2, incline: 10, speed: 3.2}
+              - {label: Down, minutes: 2, incline: 8, speed: 3.2}
+              - {label: Down, minutes: 2, incline: 6, speed: 3.2}
+              - {label: Down, minutes: 2, incline: 4, speed: 3.2}
+              - {label: Down, minutes: 2, incline: 2, speed: 3.2}
+              - {label: Cool-down, minutes: 5, speed: 2.8, incline: 0}
+
+  treadmill_run_walk:
+    alias: Run/walk intervals
+    description: >-
+      Your own run/walk workout, from the Run minutes, Walk minutes, Repeats,
+      Run speed and Walk speed helpers: 5 minutes walking, then the runs and
+      walks, then 5 minutes walking. Make the runs longer as you get fitter.
+    icon: mdi:run
+    sequence:
+      - variables:
+          run: "{{ states('input_number.treadmill_run_minutes') | float }}"
+          walk: "{{ states('input_number.treadmill_walk_minutes') | float }}"
+          times: "{{ states('input_number.treadmill_run_walk_repeats') | int }}"
+          run_speed: "{{ states('input_number.treadmill_run_speed') | float }}"
+          walk_speed: "{{ states('input_number.treadmill_walk_speed') | float }}"
+      - action: script.turn_on
+        target:
+          entity_id: script.treadmill_workout
+        data:
+          variables:
+            name: "Run {{ '%g' % run }} / walk {{ '%g' % walk }} min × {{ times }}"
+            unit: "{{ state_attr('input_number.treadmill_run_speed', 'unit_of_measurement') }}"
+            intervals:
+              - {label: Warm-up walk, minutes: 5, speed: "{{ walk_speed }}", incline: 0}
+              - repeat: "{{ times }}"
+                intervals:
+                  - {label: Run, minutes: "{{ run }}", speed: "{{ run_speed }}"}
+                  - {label: Walk, minutes: "{{ walk }}", speed: "{{ walk_speed }}"}
+              - {label: Cool-down walk, minutes: 5, speed: "{{ walk_speed }}"}
+
+automation:
+  # Ends the bookkeeping of a workout that ended before its last interval: the
+  # Stop button, the belt stopping, a failed change or a restart.
+  - id: treadmill_workout_stopped
+    alias: Treadmill workout stopped
+    description: >-
+      When the workout script ends before the last interval, notes how far it got
+      and why, and stops the interval timer.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: script.treadmill_workout
+        to: "off"
+        id: script
+      - trigger: homeassistant
+        event: start
+        id: restart
+    conditions:
+      - condition: state
+        entity_id: sensor.treadmill_program
+        state:
+          - waiting
+          - running
+          - paused
+    actions:
+      - variables:
+          status: "{{ states('sensor.treadmill_12ab_status') }}"
+          plan: "{{ state_attr('sensor.treadmill_program', 'plan') or [] }}"
+          interval: "{{ state_attr('sensor.treadmill_program', 'interval') | int(0) }}"
+          left: >-
+            {% set t = 'timer.treadmill_interval' %}
+            {{ (as_datetime(state_attr(t, 'finishes_at')) - now()).total_seconds() if is_state(t, 'active')
+               else as_timedelta(state_attr(t, 'remaining') or '0').total_seconds() if is_state(t, 'paused')
+               else 0 }}
+          done: >-
+            {% set before = state_attr('sensor.treadmill_program', 'done') | int(0) %}
+            {% if trigger.id == 'restart' or not interval or interval > plan | count %}{{ before }}
+            {% else %}{{ before + ([plan[interval - 1].seconds - left, 0] | max) | round(0) | int }}{% endif %}
+      - action: timer.cancel
+        target:
+          entity_id: timer.treadmill_interval
+      - event: treadmill_workout_progress
+        event_data:
+          phase: stopped
+          name: "{{ state_attr('sensor.treadmill_program', 'name') }}"
+          unit: "{{ state_attr('sensor.treadmill_program', 'unit') }}"
+          plan: "{{ plan }}"
+          total: "{{ state_attr('sensor.treadmill_program', 'total') }}"
+          interval: "{{ interval }}"
+          done: "{{ done }}"
+          started_at: "{{ state_attr('sensor.treadmill_program', 'started_at') }}"
+          message: >-
+            {% if trigger.id == 'restart' %}Home Assistant restarted.
+            {% elif is_state('sensor.treadmill_program', 'waiting') %}Stopped before the belt started.
+            {% elif status == 'safety_key_out' %}The safety key was pulled.
+            {% elif status in ['idle', 'summary', 'paused', 'sleeping'] %}The belt was stopped on the console.
+            {% elif status in ['unavailable', 'unknown'] %}The treadmill disconnected.
+            {% else %}Stopped before the end.{% endif %}
+
+template:
+  # The workout running now, from the events of script.treadmill_workout.
+  # States: waiting (for the belt), running, paused, finished, stopped, problem.
+  - triggers:
+      - trigger: event
+        event_type: treadmill_workout_progress
+    sensor:
+      - name: Treadmill program
+        unique_id: treadmill_program
+        icon: mdi:clipboard-play-outline
+        state: "{{ trigger.event.data.phase }}"
+        attributes:
+          name: "{{ trigger.event.data.name }}"
+          unit: "{{ trigger.event.data.unit }}"
+          # [{label, seconds, speed, incline, capped, ok}, ...]
+          plan: "{{ trigger.event.data.plan }}"
+          total: "{{ trigger.event.data.total }}"
+          # The interval running now, counted from 1.
+          interval: "{{ trigger.event.data.interval }}"
+          # Seconds done before it.
+          done: "{{ trigger.event.data.done }}"
+          started_at: "{{ trigger.event.data.started_at }}"
+          message: "{{ trigger.event.data.message }}"
+
+  # The log. The integration's Last workout says how long and how far, not how
+  # fast in between, so the speed is noted at each change and added up when a
+  # workout ends.
+  - triggers:
+      - trigger: state
+        entity_id: sensor.treadmill_12ab_speed
+        not_to:
+          - unknown
+          - unavailable
+        id: speed
+      - trigger: event
+        event_type: ifit_workout_finished
+        id: finished
+    actions:
+      - variables:
+          # At this speed and faster it counts as running, in km/h (6.4 is 4 mph).
+          running_from: 6.4
+          # Shorter workouts aren't logged, in seconds.
+          shortest: 120
+          # [[time, km/h], ...] of the last three hours.
+          trace: >-
+            {% set old = state_attr('sensor.treadmill_workout_log', 'trace') or [] %}
+            {% if trigger.id == 'speed' %}
+            {% set t = trigger.to_state.last_updated | as_timestamp | round(0) | int %}
+            {% set mph = trigger.to_state.attributes.unit_of_measurement == 'mph' %}
+            {% set kmh = (trigger.to_state.state | float(0) * (1.609344 if mph else 1)) | round(2) %}
+            {{ (old | selectattr(0, '>', t - 10800) | list
+                + ([[t, kmh]] if not old or old[-1][1] != kmh else []))[-500:] }}
+            {% else %}{{ old }}{% endif %}
+          old_workouts: "{{ state_attr('sensor.treadmill_workout_log', 'workouts') or [] }}"
+          added: >-
+            {% set d = trigger.event.data if trigger.id == 'finished' else {} %}
+            {% set start = as_timestamp(d.started_at | default(none), 0) | round(0) | int %}
+            {% if start and d.duration | default(0) >= shortest
+               and start not in old_workouts | map(attribute='start') | list %}
+            {% set end = as_timestamp(d.ended_at) %}
+            {% set ns = namespace(run=0, cur=0, best=0) %}
+            {% for t, kmh in trace %}
+            {% set until = trace[loop.index][0] if not loop.last else end %}
+            {% set secs = [[until, end] | min - [t, start] | max, 0] | max %}
+            {% if kmh >= running_from %}
+            {% set ns.run = ns.run + secs %}{% set ns.cur = ns.cur + secs %}
+            {% set ns.best = [ns.best, ns.cur] | max %}
+            {% elif secs > 0 %}{% set ns.cur = 0 %}{% endif %}
+            {% endfor %}
+            {% set p = states.sensor.treadmill_program %}
+            {% set began = as_timestamp(p.attributes.started_at | default(none), 0) if p else 0 %}
+            {% set ours = p and began and start - 60 <= began <= end and p.attributes.total %}
+            {% if ours and p.state in ['running', 'paused'] %}
+            {% set tm = states.timer.treadmill_interval %}
+            {% set left = (as_datetime(tm.attributes.finishes_at) - now()).total_seconds() if tm.state == 'active'
+                          else as_timedelta(tm.attributes.remaining | default('0')).total_seconds() if tm.state == 'paused'
+                          else 0 %}
+            {% set i = p.attributes.interval | int(0) %}
+            {% set done = p.attributes.done + ([p.attributes.plan[i - 1].seconds - left, 0] | max if i else 0) %}
+            {% else %}{% set done = p.attributes.done | default(0) if ours else 0 %}{% endif %}
+            {{ {
+              'start': start,
+              'seconds': d.duration | int,
+              'running': ns.run | round(0) | int,
+              'longest_run': ns.best | round(0) | int,
+              'metres': d.distance | default(0) | int,
+              'program': p.attributes.name if ours else '',
+              'done': ([done / p.attributes.total * 100, 100] | min) | round(0) | int if ours else none,
+            } }}
+            {% else %}{{ {} }}{% endif %}
+    sensor:
+      - name: Treadmill workout log
+        unique_id: treadmill_workout_log
+        icon: mdi:notebook-outline
+        unit_of_measurement: workouts
+        state_class: total_increasing
+        state: "{{ states('sensor.treadmill_workout_log') | int(0) + (1 if added else 0) }}"
+        attributes:
+          # The last 50, oldest first, each as {start (Unix time), seconds,
+          # running (s), longest_run (s), metres, program, done (% of program)}.
+          workouts: "{{ (old_workouts + ([added] if added else []))[-50:] }}"
+          trace: "{{ trace }}"
+      # Both only ever grow, so the change per day is the time spent that day.
+      - name: Treadmill running time
+        unique_id: treadmill_running_time
+        icon: mdi:run
+        device_class: duration
+        unit_of_measurement: min
+        state_class: total_increasing
+        state: >-
+          {{ (states('sensor.treadmill_running_time') | float(0)
+              + (added.running / 60 if added else 0)) | round(2) }}
+      - name: Treadmill walking time
+        unique_id: treadmill_walking_time
+        icon: mdi:walk
+        device_class: duration
+        unit_of_measurement: min
+        state_class: total_increasing
+        state: >-
+          {{ (states('sensor.treadmill_walking_time') | float(0)
+              + ((added.seconds - added.running) / 60 if added else 0)) | round(2) }}
+      # Of the last workout: the number to grow when you work up to running.
+      - name: Treadmill longest run
+        unique_id: treadmill_longest_run
+        icon: mdi:trophy-outline
+        device_class: duration
+        unit_of_measurement: min
+        state_class: measurement
+        state: >-
+          {{ (added.longest_run / 60) | round(2) if added
+             else states('sensor.treadmill_longest_run') if has_value('sensor.treadmill_longest_run')
+             else none }}

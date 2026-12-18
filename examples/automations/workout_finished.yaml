@@ -1,0 +1,42 @@
+# A notification after each logged workout. Needs the workout log of
+# examples/packages/treadmill.yaml.
+#
+# Replace "treadmill_12ab" with the name of your treadmill's entities, and
+# notify.notify with your phone's, such as notify.mobile_app_pixel_9. Then create
+# an automation, choose ⋮ > Edit in YAML, and paste this in.
+alias: Treadmill workout finished
+description: >-
+  After each logged workout: how long, how much of it running, and the longest
+  run without a break, with a cheer for a new best or a whole workout done.
+mode: queued
+triggers:
+  - trigger: state
+    entity_id: sensor.treadmill_workout_log
+    # Only changes of state, not of the attributes.
+    to: null
+conditions:
+  - alias: One more workout was logged
+    condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.to_state.state | int(0) > trigger.from_state.state | int(0) }}
+actions:
+  - variables:
+      log: "{{ state_attr('sensor.treadmill_workout_log', 'workouts') or [] }}"
+      w: "{{ log[-1] }}"
+      best_before: "{{ log[:-1] | map(attribute='longest_run') | max if log | count > 1 else 0 }}"
+      miles: "{{ state_attr('sensor.treadmill_12ab_distance', 'unit_of_measurement') == 'mi' }}"
+  - action: notify.notify
+    data:
+      title: >-
+        {% if w.program and w.done == 100 %}You finished {{ w.program }}!
+        {% elif best_before and w.longest_run > best_before %}Your longest run yet!
+        {% else %}Workout done{% endif %}
+      message: >-
+        {% macro mmss(s) %}{{ '%d:%02d' % (s // 60, s % 60) }}{% endmacro %}
+        {{ mmss(w.seconds) }} on the treadmill and
+        {{ '%.2f' % (w.metres / (1609.344 if miles else 1000)) }} {{ 'miles' if miles else 'km' }},
+        {{ mmss(w.running) }} of it running. Longest run without a break:
+        {{ mmss(w.longest_run) }}{{ ' (your best before was ' ~ mmss(best_before) ~ ')'
+        if best_before and w.longest_run > best_before }}.
+        {%- if w.program and w.done < 100 %} {{ w.program }}: {{ w.done }}% done.{% endif %}

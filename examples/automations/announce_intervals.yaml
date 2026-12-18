@@ -1,0 +1,41 @@
+# Says what's coming, a few seconds before each change of speed or incline in a
+# workout of examples/packages/treadmill.yaml, so that it doesn't catch you out.
+#
+# Replace tts.piper with your text-to-speech entity and media_player.gym_speaker
+# with a speaker near the treadmill. Then create an automation, choose ⋮ > Edit
+# in YAML, and paste this in. To get it on a watch instead, use a notify action.
+alias: Treadmill announce intervals
+description: >-
+  Says what's coming before each change of speed or incline in a treadmill
+  workout, and when the workout pauses or ends.
+mode: queued
+triggers:
+  - trigger: event
+    event_type: treadmill_workout_heads_up
+    id: next
+  - trigger: state
+    entity_id: sensor.treadmill_program
+    to:
+      - paused
+      - finished
+    id: program
+actions:
+  - action: tts.speak
+    target:
+      entity_id: tts.piper
+    data:
+      media_player_entity_id: media_player.gym_speaker
+      message: >-
+        {% if trigger.id == 'next' %}
+        {% set d = trigger.event.data %}
+        {% set unit = 'miles an hour' if d.unit == 'mph' else 'kilometres an hour' %}
+        {{ d.label or 'Next interval' }} in {{ d.seconds }} seconds.
+        {% if d.speed > d.from_speed %}Speeding up to {{ d.speed }} {{ unit }}.
+        {% elif d.speed < d.from_speed %}Slowing to {{ d.speed }} {{ unit }}.{% endif %}
+        {% if d.incline > d.from_incline %}Incline up to {{ d.incline }} percent.
+        {% elif d.incline < d.from_incline %}Incline down to {{ d.incline }} percent.{% endif %}
+        {% elif trigger.to_state.state == 'finished' %}
+        That's the end of {{ state_attr('sensor.treadmill_program', 'name') }}. Well done!
+        {% else %}
+        Workout paused.
+        {% endif %}

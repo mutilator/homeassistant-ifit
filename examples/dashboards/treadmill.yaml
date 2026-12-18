@@ -1,0 +1,289 @@
+# A treadmill dashboard: what the treadmill is doing, workouts to start with a
+# tap, a run/walk workout of your own, and your progress. Built-in cards only.
+#
+# Needs examples/packages/treadmill.yaml. Replace every "treadmill_12ab" with the
+# name your treadmill's entities have. Then make a new dashboard (Settings >
+# Dashboards > Add dashboard > New dashboard from scratch), open it, choose
+# Edit dashboard > ⋮ > Raw configuration editor, and paste this over what's there.
+title: Treadmill
+views:
+  - title: Treadmill
+    path: treadmill
+    icon: mdi:run-fast
+    type: sections
+    max_columns: 3
+    sections:
+      # -----------------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Now
+          - type: markdown
+            content: |-
+              {% set p = states.sensor.treadmill_program %}
+              {% if p is none or p.state in ['unknown', 'unavailable'] %}
+              No workout yet. Pick one under **Workouts**.
+              {% else %}
+              {% set a = p.attributes %}
+              {% set n = a.plan | count %}
+              {% macro mmss(s) %}{{ '%d:%02d' % (s // 60, s % 60) }}{% endmacro %}
+              ### {{ a.name }}
+
+              {% if p.state == 'problem' %}
+              ⚠️ {{ a.message }}
+              {% elif p.state == 'waiting' %}
+              **Press START on the console.** The workout begins when the belt moves:
+              {{ n }} intervals, {{ mmss(a.total) }} in all.
+              {% elif p.state in ['running', 'paused'] %}
+              {% set cur = a.plan[a.interval - 1] %}
+              {% set nxt = a.plan[a.interval] if a.interval < n else none %}
+              {% if p.state == 'paused' %}⏸️ **Paused.** {{ a.message }}
+
+              {% endif %}
+              **Now:** {{ cur.label or 'Interval' }}, {{ cur.speed }} {{ a.unit }} at {{ cur.incline }}%{{ ' (as steep or fast as it goes)' if cur.capped }}<br>
+              **Next:** {% if nxt %}{{ nxt.label or 'Interval' }}, {{ nxt.speed }} {{ a.unit }} at {{ nxt.incline }}%{% else %}the end{% endif %}<br>
+              Interval {{ a.interval }} of {{ n }}
+              {%- set f = state_attr('timer.treadmill_interval', 'finishes_at') %}
+              {%- if f and p.state == 'running' %}, the workout ends at
+              {{ (as_datetime(f) + timedelta(seconds=a.plan[a.interval:] | sum(attribute='seconds'))) | as_timestamp | timestamp_custom('%H:%M') }}{% endif %}.
+              {% elif p.state == 'finished' %}
+              ✅ **Finished**, all {{ mmss(a.total) }}. {{ a.message }}
+              {% else %}
+              ⏹️ **Stopped** after {{ mmss(a.done) }} of {{ mmss(a.total) }}. {{ a.message }}
+              {% endif %}
+              {% endif %}
+          - type: tile
+            entity: timer.treadmill_interval
+            name: Left in this interval
+            state_content: remaining_time
+            visibility:
+              - condition: state
+                entity: sensor.treadmill_program
+                state:
+                  - running
+                  - paused
+          - type: tile
+            entity: script.treadmill_workout
+            name: Stop the workout
+            icon: mdi:stop-circle-outline
+            hide_state: true
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_off
+              target:
+                entity_id: script.treadmill_workout
+            icon_tap_action:
+              action: perform-action
+              perform_action: script.turn_off
+              target:
+                entity_id: script.treadmill_workout
+            visibility:
+              - condition: state
+                entity: sensor.treadmill_program
+                state:
+                  - waiting
+                  - running
+                  - paused
+          - type: tile
+            entity: sensor.treadmill_12ab_status
+            name: Status
+          - type: tile
+            entity: sensor.treadmill_12ab_heart_rate
+            name: Heart rate
+          - type: tile
+            entity: sensor.treadmill_12ab_speed
+            name: Speed
+          - type: tile
+            entity: sensor.treadmill_12ab_incline
+            name: Incline
+          - type: tile
+            entity: sensor.treadmill_12ab_duration
+            name: Time
+          - type: tile
+            entity: sensor.treadmill_12ab_distance
+            name: Distance
+
+      # -----------------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Workouts
+          - type: markdown
+            content: >-
+              Tap a workout, then press START on the console. Home Assistant
+              changes the speed and incline at each interval; your own changes
+              on the console last until the next one. Pause on the console to
+              pause the workout. Stopping the belt or pulling the safety key
+              ends it.
+          - type: tile
+            entity: script.treadmill_couch_to_5k_week_1
+            state_content: last_triggered
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.treadmill_couch_to_5k_week_1
+              confirmation:
+                text: >-
+                  28½ minutes: walk 5, then run 1 and walk 1½ seven times, run 1
+                  more and walk 5. Start it?
+            icon_tap_action:
+              action: more-info
+          - type: tile
+            entity: script.treadmill_japanese_interval_walking
+            state_content: last_triggered
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.treadmill_japanese_interval_walking
+              confirmation:
+                text: >-
+                  33 minutes: 3 slow and 3 fast five times over, then 3 slow.
+                  Start it?
+            icon_tap_action:
+              action: more-info
+          - type: tile
+            entity: script.treadmill_12_3_30
+            state_content: last_triggered
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.treadmill_12_3_30
+              confirmation:
+                text: >-
+                  40 minutes: 5 flat, 30 at 3 mph up a 12% incline, 5 flat.
+                  Start it?
+            icon_tap_action:
+              action: more-info
+          - type: tile
+            entity: script.treadmill_norwegian_4x4
+            state_content: last_triggered
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.treadmill_norwegian_4x4
+              confirmation:
+                text: >-
+                  43 minutes: 10 warm-up, then 4 hard and 3 easy four times
+                  over, and 5 to cool down. Start it?
+            icon_tap_action:
+              action: more-info
+          - type: tile
+            entity: script.treadmill_hill_pyramid
+            state_content: last_triggered
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.treadmill_hill_pyramid
+              confirmation:
+                text: >-
+                  28 minutes: 5 flat, then up to 10% and back down 2% every 2
+                  minutes, and 5 flat. Start it?
+            icon_tap_action:
+              action: more-info
+
+      # -----------------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Your run/walk
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: input_number.treadmill_run_minutes
+                name: Run minutes
+              - entity: input_number.treadmill_walk_minutes
+                name: Walk minutes
+              - entity: input_number.treadmill_run_walk_repeats
+                name: Repeats
+              - entity: input_number.treadmill_run_speed
+                name: Run speed
+              - entity: input_number.treadmill_walk_speed
+                name: Walk speed
+          - type: markdown
+            content: |-
+              {% set run = states('input_number.treadmill_run_minutes') | float(0) %}
+              {% set walk = states('input_number.treadmill_walk_minutes') | float(0) %}
+              {% set times = states('input_number.treadmill_run_walk_repeats') | int(0) %}
+              {% set run_speed = states('input_number.treadmill_run_speed') | float(0) %}
+              {% set walk_speed = states('input_number.treadmill_walk_speed') | float(0) %}
+              {% set unit = state_attr('input_number.treadmill_run_speed', 'unit_of_measurement') %}
+              5 minutes walking at {{ walk_speed }} {{ unit }}, then {{ times }} ×
+              ({{ '%g' % run }} min running at {{ run_speed }} {{ unit }} and
+              {{ '%g' % walk }} min walking), then 5 minutes walking:
+              **{{ '%g' % (10 + times * (run + walk)) }} minutes, {{ '%g' % (times * run) }} of them running.**
+              {% set name = 'Run %g / walk %g min × %d' % (run, walk, times) %}
+              {% set mine = (state_attr('sensor.treadmill_workout_log', 'workouts') or [])
+                            | selectattr('program', 'eq', name) | list %}
+              {% if mine %}
+
+              You've done this one {{ mine | count }} times and finished it
+              {{ mine | selectattr('done', 'eq', 100) | list | count }}. Lengthen
+              the runs when it gets easy.
+              {% endif %}
+          - type: tile
+            entity: script.treadmill_run_walk
+            state_content: last_triggered
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.treadmill_run_walk
+              confirmation:
+                text: Start your run/walk workout?
+            icon_tap_action:
+              action: more-info
+
+      # -----------------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Progress
+          - type: markdown
+            content: |-
+              {% set w = state_attr('sensor.treadmill_workout_log', 'workouts') or [] %}
+              {% if not w %}
+              No workouts logged yet. Each appears here when the treadmill
+              reports it finished, up to 3 minutes after the belt stops.
+              {% else %}
+              {% macro mmss(s) %}{{ '%d:%02d' % (s // 60, s % 60) }}{% endmacro %}
+              {% set mi = state_attr('sensor.treadmill_12ab_distance', 'unit_of_measurement') == 'mi' %}
+              {% set best = w | map(attribute='longest_run') | max %}
+              {% set l = w[-1] %}
+              **Last workout:** {{ mmss(l.seconds) }}, {{ mmss(l.running) }} of it running.
+              Longest run without a break: {{ mmss(l.longest_run) }}{{ ', your best yet' if l.longest_run == best and best > 0 and w | count > 1 }}.
+              {% if l.program %}{{ l.program }}: {{ 'completed ✅' if l.done == 100 else l.done ~ '% done' }}.{% endif %}
+
+              | Day | Workout | Total | Running | Longest run | {{ 'Miles' if mi else 'km' }} |
+              |:--|:--|--:|--:|--:|--:|
+              {% for r in w[-10:] | reverse %}| {{ (r.start | as_datetime | as_local).strftime('%a %b %-d') }} | {% if r.program %}{{ r.program }} {{ '✅' if r.done == 100 else '(' ~ r.done ~ '%)' }}{% endif %} | {{ mmss(r.seconds) }} | {{ mmss(r.running) }} | {{ mmss(r.longest_run) }}{{ ' ★' if r.longest_run == best and best > 0 }} | {{ '%.2f' % (r.metres / (1609.344 if mi else 1000)) }} |
+              {% endfor %}
+
+              <small>4 mph (6.4 km/h) and faster counts as running. ★ marks your longest run without a break.</small>
+              {% endif %}
+          - type: statistics-graph
+            title: Minutes per day
+            entities:
+              - entity: sensor.treadmill_running_time
+                name: Running
+              - entity: sensor.treadmill_walking_time
+                name: Walking
+            stat_types:
+              - change
+            period: day
+            days_to_show: 30
+            chart_type: bar
+          - type: statistics-graph
+            title: Longest run without a break
+            entities:
+              - entity: sensor.treadmill_longest_run
+                name: Longest run
+            stat_types:
+              - max
+            period: day
+            days_to_show: 60
+            chart_type: line

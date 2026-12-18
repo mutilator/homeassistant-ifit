@@ -5,6 +5,12 @@ All notable changes to the iFIT Bluetooth Home Assistant integration will be doc
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.3]
+
+### Documentation
+
+- Examples in `examples/`: a package with workouts that set the speed and incline of each interval (Couch to 5K week 1, Japanese interval walking, 12-3-30, Norwegian 4×4, a hill pyramid and a run/walk workout of your own) and a workout log with running time and longest run; a dashboard; and automations for a workout summary, spoken warnings before each change, and a reminder.
+
 ## [1.1.2]
 
 ### Security
