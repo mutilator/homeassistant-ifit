@@ -1,6 +1,6 @@
 # iFIT Bluetooth integration for Home Assistant
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/custom-components/hacs)
+[![hacs_badge](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
 
 `ifit` is a _custom component_ for [Home Assistant](https://www.home-assistant.io/). It monitors iFIT treadmills (NordicTrack, ProForm and others) over Bluetooth, locally, with no iFIT account or cloud.
 
@@ -28,9 +28,24 @@ Treadmills with a built-in iFIT touchscreen often have no such Bluetooth console
 
 ## Installation
 
-1. In HACS, add this repository as a custom repository (category: Integration), then install **iFIT Bluetooth**. To install manually instead, copy `custom_components/ifit` into your `config/custom_components/` folder.
+### HACS (recommended)
+
+**iFIT Bluetooth** is in the [HACS](https://hacs.xyz/) default store, so you don't need to add a custom repository.
+
+[![Open this repository in HACS on your Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mutilator&repository=homeassistant-ifit&category=integration)
+
+1. Use the button above, or open **HACS** in Home Assistant and search for **iFIT Bluetooth**.
+2. Select **Download**.
+3. Restart Home Assistant.
+
+### Manual
+
+1. Copy `custom_components/ifit` into your `config/custom_components/` folder.
 2. Restart Home Assistant.
-3. Switch the treadmill on, and close the iFIT app on your phone or tablet. The treadmill is discovered automatically: go to **Settings → Devices & services** and confirm it. You can also add it by hand with **Add integration → iFIT Bluetooth**.
+
+### Add your treadmill
+
+Switch the treadmill on, and close the iFIT app on your phone or tablet. The treadmill is discovered automatically: go to **Settings → Devices & services** and confirm it. You can also add it by hand with **Add integration → iFIT Bluetooth**.
 
 The treadmill is named after the four-digit code its console shows when pairing, for example "Treadmill 12AB".
 
